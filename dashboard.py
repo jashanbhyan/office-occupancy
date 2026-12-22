@@ -20,7 +20,10 @@ from sklearn.tree import DecisionTreeClassifier
 
 FEATURES = ["Temperature", "Humidity", "Light", "CO2"]
 TARGET = "Occupancy"
-GREEN, RED, BLUE = "#22c55e", "#ef4444", "#3b82f6"
+NAVY, BLUE, GREY = "#102a43", "#2f6f9f", "#8a9bad"
+GREEN, RED = BLUE, GREY  # occupied / unoccupied
+px.defaults.color_discrete_sequence = [BLUE, GREY, NAVY, "#6fa8c9", "#c2ced9"]
+px.defaults.template = "plotly_white"
 
 st.set_page_config(page_title="Office Occupancy Analytics",
                    page_icon="🏢", layout="wide")
@@ -29,16 +32,20 @@ st.set_page_config(page_title="Office Occupancy Analytics",
 st.markdown(
     """
 <style>
-.block-container {padding-top: 1.2rem; max-width: 1250px;}
-.hero {background: linear-gradient(120deg,#172554,#2563eb);
-  padding: 26px 30px; border-radius: 16px; color: white; margin-bottom: 18px;}
-.hero h1 {margin:0; font-size: 1.9rem;}
-.hero p {margin:4px 0 0 0; opacity:.85;}
-.kpi {border-radius: 14px; padding: 16px 20px; color: white;}
-.kpi .l {font-size:.8rem; opacity:.85; text-transform:uppercase; letter-spacing:.05em;}
-.kpi .v {font-size:1.9rem; font-weight:700; line-height:1.2;}
-.result {border-radius:16px; padding:26px; text-align:center; color:white;}
-.result h1 {margin:0; font-size:2rem;}
+.stApp {background:#f4f6f8;}
+[data-testid="stSidebar"] {background:#102a43;}
+[data-testid="stSidebar"] h2, [data-testid="stSidebar"] label, [data-testid="stSidebar"] label p,
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color:#fff;}
+.block-container {padding-top:3.5rem; max-width:1250px;}
+.hero {background:#1f4e79; padding:28px 32px; border-radius:20px; color:white; margin-bottom:18px;}
+.hero h1 {margin:0; padding:0; font-size:2.1rem; color:white;}
+.hero p {margin:6px 0 0; color:#dbe7f3;}
+.kpi {border-radius:14px; padding:18px 20px; color:#102a43;}
+.kpi .l {font-size:.95rem;}
+.kpi .v {font-size:2rem; font-weight:700; line-height:1.2;}
+.result {border-radius:16px; padding:26px; text-align:center; color:#102a43;}
+.result h1 {margin:0; font-size:2rem; color:#102a43;}
+[data-testid="stPlotlyChart"] {background:#fff; border-radius:14px; overflow:hidden;}
 </style>
 """,
     unsafe_allow_html=True,
@@ -153,10 +160,10 @@ tab1, tab2, tab3, tab4 = st.tabs(
 with tab1:
     occ = int((df[TARGET] == 1).sum())
     c = st.columns(4)
-    c[0].markdown(kpi("Total records", f"{len(df):,}", "#1f2937"), unsafe_allow_html=True)
-    c[1].markdown(kpi("Occupied", f"{occ:,}", "#166534"), unsafe_allow_html=True)
-    c[2].markdown(kpi("Unoccupied", f"{len(df) - occ:,}", "#991b1b"), unsafe_allow_html=True)
-    c[3].markdown(kpi("Occupancy rate", f"{occ / len(df):.1%}", "#1e40af"), unsafe_allow_html=True)
+    c[0].markdown(kpi("Total records", f"{len(df):,}", "#dce8f2"), unsafe_allow_html=True)
+    c[1].markdown(kpi("Occupied", f"{occ:,}", "#d3e9e1"), unsafe_allow_html=True)
+    c[2].markdown(kpi("Unoccupied", f"{len(df) - occ:,}", "#d5dee8"), unsafe_allow_html=True)
+    c[3].markdown(kpi("Occupancy rate", f"{occ / len(df):.1%}", "#e6ebf0"), unsafe_allow_html=True)
     st.write("")
 
     l, r = st.columns([1, 2])
@@ -175,6 +182,13 @@ with tab1:
     bar.update_layout(title="Average sensor reading by status", height=360,
                       margin=dict(t=50, b=10), legend_title="")
     r.plotly_chart(bar, width="stretch")
+
+    hourly = (df.groupby(df["date"].dt.hour)[TARGET].mean() * 100).reset_index()
+    busy = px.bar(hourly, x="date", y=TARGET,
+                  labels={"date": "Hour of day", TARGET: "% of readings occupied"})
+    busy.update_traces(marker_color=[BLUE if v >= 50 else GREY for v in hourly[TARGET]])
+    busy.update_layout(title="When is the office busy?", height=340, margin=dict(t=50, b=10))
+    st.plotly_chart(busy, width="stretch")
 
 # ----- Sensors -----
 with tab2:
@@ -206,7 +220,7 @@ with tab3:
     sub = results[results["Test set"] == test_sel].sort_values("F1 Score", ascending=False)
     best = sub.iloc[0]
     st.markdown(
-        f'<div class="hero" style="background:linear-gradient(120deg,#14532d,#16a34a)">'
+        f'<div class="hero" style="background:#102a43">'
         f'<b>🏆 Best on {test_sel}: {best["Model"]}</b><br>'
         f'F1 {best["F1 Score"]:.2%} · Accuracy {best["Accuracy"]:.2%} · '
         f'Recall {best["Recall"]:.2%} · ROC-AUC {best["ROC-AUC"]:.2%}</div>',
@@ -262,7 +276,7 @@ with tab4:
     p = predict_one(models, scaler, mname, vals)
     occupied = p >= 0.5
     st.markdown(
-        f'<div class="result" style="background:{"#166534" if occupied else "#991b1b"}">'
+        f'<div class="result" style="background:{"#d3e9e1" if occupied else "#d5dee8"}">'
         f'<h1>{"OFFICE OCCUPIED" if occupied else "OFFICE UNOCCUPIED"}</h1>'
         f'<p>Occupancy probability: <b>{p:.1%}</b> · {mname}</p></div>',
         unsafe_allow_html=True)
@@ -270,6 +284,6 @@ with tab4:
         mode="gauge+number", value=p * 100,
         number={"suffix": "%"},
         gauge={"axis": {"range": [0, 100]}, "bar": {"color": GREEN if occupied else RED},
-               "threshold": {"line": {"color": "white", "width": 3}, "value": 50}}))
+               "threshold": {"line": {"color": NAVY, "width": 3}, "value": 50}}))
     gauge.update_layout(height=260, margin=dict(t=30, b=0))
     st.plotly_chart(gauge, width="stretch")
